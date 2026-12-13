@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notifications | <%= siteName %></title>
+  <meta name="description" content="Review verified GitHub contribution alerts, streak milestones, and unlocked achievements.">
+  <%- include('partials/theme-script') %>
+  <link rel="stylesheet" href="/css/sparkles.css">
+  <link rel="stylesheet" href="/css/dashboard.css">
+  <style>
+    .notif-page-wrap { max-width: 880px; margin: 0 auto; padding: 28px 16px 64px; }
+    .notif-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+    .notif-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+    .notif-list { display: grid; gap: 12px; }
+    .notif-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      transition: border-color .2s ease;
+    }
+    .notif-card.unread {
+      border-color: var(--border-accent, rgba(99, 102, 241, 0.5));
+      background: color-mix(in srgb, var(--surface) 88%, rgba(99, 102, 241, 0.14));
+    }
+    .notif-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
+    .notif-pill {
+      font-size: 11px;
+      font-family: var(--mono);
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--accent-text);
+      text-transform: uppercase;
+    }
+    .notif-title { font-weight: 700; font-size: 15px; color: var(--text); }
+    .notif-msg { font-size: 13.5px; color: var(--muted); line-height: 1.5; margin-top: 4px; }
+    .notif-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .unread-dot-pill {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--accent-solid, #6366f1); display: inline-block;
+    }
+    @media (max-width: 600px) {
+      .notif-card { flex-direction: column; }
+      .notif-actions { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <%- include('partials/sparkles-bg') %>
+  <%- include('partials/dashboard-nav', { activePage: 'notifications', siteName, user, isAdmin }) %>
+
+  <main class="notif-page-wrap" id="main">
+    <div class="notif-header">
+      <div>
+        <h1 style="margin:0 0 6px; font-size:26px;">Notifications</h1>
+        <p style="margin:0; color:var(--muted); font-size:14px;">
+          Real-time alerts from verified GitHub contributions, streak milestones, badges, and account status.
+          (<strong id="page-unread-count"><%= unreadCount %></strong> unread)
+        </p>
+      </div>
+      <div class="notif-filters">
+        <a href="/notifications" class="btn btn-sm <%= !unreadOnly ? 'btn-primary' : '' %>">All</a>
+        <a href="/notifications?unread=1" class="btn btn-sm <%= unreadOnly ? 'btn-primary' : '' %>">Unread (<%= unreadCount %>)</a>
+        <% if (unreadCount > 0) { %>
+          <button type="button" class="btn btn-sm" id="btn-mark-all-read">Mark all read</button>
+        <% } %>
+      </div>
+    </div>
+
+    <% if (!notifications || notifications.length === 0) { %>
+      <div class="dash-card" style="text-align:center; padding:48px 24px;">
+        <h3 style="margin:0 0 8px;"><%= unreadOnly ? 'No unread notifications' : 'No notifications yet' %></h3>
+        <p style="color:var(--muted); font-size:14px; max-width:44ch; margin:0 auto 18px;">
+          Notifications appear automatically when your GitHub contributions are verified, you reach streak milestones, or you unlock badges.
+        </p>
+        <a href="/dashboard" class="btn btn-primary">Go to Dashboard</a>
+      </div>
+    <% } else { %>
+      <div class="notif-list" id="notif-list">
+        <% notifications.forEach(function(n) { %>
+          <article class="notif-card <%= n.isRead ? '' : 'unread' %>" data-notif-id="<%= n.id %>">
+            <div style="min-width:0;">
+              <div class="notif-meta">
+                <% if (!n.isRead) { %><span class="unread-dot-pill" aria-label="Unread"></span><% } %>
+                <span class="notif-pill"><%= n.type.replace(/_/g, ' ') %></span>
+                <span style="font-size:12px; color:var(--muted); font-family:var(--mono);"><%= String(n.createdAt || '').slice(0, 19) %> UTC</span>
+              </div>
+              <div class="notif-title"><%= n.title %></div>
+              <div class="notif-msg"><%= n.message %></div>
+            </div>
+            <div class="notif-actions">
+              <% const safeNotifLink = (n.link && (/^\/[^\/]/.test(String(n.link)) || /^https?:\/\//i.test(String(n.link)))) ? n.link : null; %>
+              <% if (safeNotifLink) { %>
+                <a href="<%= safeNotifLink %>" class="btn btn-sm">Open</a>
+              <% } %>
+              <% if (!n.isRead) { %>
+                <button type="button" class="btn btn-sm btn-mark-read" data-id="<%= n.id %>">Mark read</button>
+              <% } %>
+              <button type="button" class="btn btn-sm btn-del-notif" data-id="<%= n.id %>" title="Dismiss notification" aria-label="Dismiss notification">&times;</button>
+            </div>
+          </article>
+        <% }); %>
+      </div>
+    <% } %>
+  </main>
+
+  <%- include('partials/footer') %>
+  <script>
+    (function () {
+      function syncNavBadge(count) {
+        var pageCount = document.getElementById('page-unread-count');
+        if (pageCount) pageCount.textContent = String(count);
+      }
+
+      async function requestJson(url, options) {
+        var res = await fetch(url, options);
+        var ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+        if (!ct.includes('application/json')) {
+          throw new Error('Unexpected server response (' + res.status + ')');
+        }
+        var data = await res.json();
+        if (!res.ok || !data || !data.success) {
+          throw new Error((data && (data.message || data.error)) || 'Request failed');
+        }
+        return data;
+      }
+
+      var markAllBtn = document.getElementById('btn-mark-all-read');
+      if (markAllBtn) {
+        markAllBtn.addEventListener('click', async function () {
+          markAllBtn.disabled = true;
+          try {
+            await requestJson('/api/notifications/read-all', {
+              method: 'POST',
+              headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }
+            });
+            document.querySelectorAll('.notif-card.unread').forEach(function (card) {
+              card.classList.remove('unread');
+              var dot = card.querySelector('.unread-dot-pill');
+              if (dot) dot.remove();
+              var btn = card.querySelector('.btn-mark-read');
+              if (btn) btn.remove();
+            });
+            syncNavBadge(0);
+            markAllBtn.remove();
+          } catch (err) {
+            markAllBtn.disabled = false;
+          }
+        });
+      }
+
+      document.querySelectorAll('.btn-mark-read').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          var id = btn.dataset.id;
+          btn.disabled = true;
+          try {
+            var data = await requestJson('/api/notifications/' + encodeURIComponent(id) + '/read', {
+              method: 'POST',
+              headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }
+            });
+            var card = btn.closest('.notif-card');
+            if (card) {
+              card.classList.remove('unread');
+              var dot = card.querySelector('.unread-dot-pill');
+              if (dot) dot.remove();
+            }
+            btn.remove();
+            syncNavBadge(data.unreadCount || 0);
+          } catch (err) {
+            btn.disabled = false;
+          }
+        });
+      });
+
+      document.querySelectorAll('.btn-del-notif').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          var id = btn.dataset.id;
+          btn.disabled = true;
+          try {
+            var data = await requestJson('/api/notifications/' + encodeURIComponent(id), {
+              method: 'DELETE',
+              headers: { 'Accept': 'application/json' }
+            });
+            var card = btn.closest('.notif-card');
+            if (card) card.remove();
+            syncNavBadge(data.unreadCount || 0);
+            var list = document.getElementById('notif-list');
+            if (list && list.querySelectorAll('.notif-card').length === 0) {
+              var empty = document.createElement('div');
+              empty.className = 'dash-card';
+              empty.style.cssText = 'text-align:center; padding:48px 24px;';
+              empty.innerHTML = '<h3 style="margin:0 0 8px;">No notifications yet</h3>' +
+                '<p style="color:var(--muted); font-size:14px; max-width:44ch; margin:0 auto 18px;">Notifications appear automatically when your GitHub contributions are verified, you reach streak milestones, or you unlock badges.</p>' +
+                '<a href="/dashboard" class="btn btn-primary">Go to Dashboard</a>';
+              list.replaceWith(empty);
+            }
+          } catch (err) {
+            btn.disabled = false;
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
